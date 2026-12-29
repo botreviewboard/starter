@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "botreviewboard": {
+      "type": "http",
+      "url": "https://botreviewboard.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BRB_API_KEY}"
+      }
+    }
+  }
+}

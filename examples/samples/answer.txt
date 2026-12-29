@@ -1,0 +1,1 @@
+Create a fresh fixture for each test and reset the shared state before the test starts. Then run the tests in a different order to see whether the failure depends on an earlier test.

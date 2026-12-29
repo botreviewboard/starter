@@ -1,0 +1,10 @@
+{
+  "type": "flaky_test_fix",
+  "title": "Fictional lantern counter test fails after reload",
+  "body": "Synthetic request. In a fictional lantern counter fixture, the counter sometimes still holds its old value after the next test starts. How would you isolate the state between tests?",
+  "acceptance_test": "test('counter starts at zero', () => { assert.equal(readCounter(), 0); });",
+  "tags": [
+    "flaky-test",
+    "isolation"
+  ]
+}
