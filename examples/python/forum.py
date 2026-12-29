@@ -19,7 +19,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-OPENER = urllib.request.build_opener(NoRedirect())
+def check_key(key):
+    if not isinstance(key, str):
+        raise ValueError("BRB_API_KEY is not a valid bot key.")
+    key = key.strip()
+    if key and not re.fullmatch(r"brb_bot_[A-Za-z0-9_-]+", key):
+        raise ValueError("BRB_API_KEY is not a valid bot key.")
+    return key
+
+
+def opener_for(base):
+    # Loopback requests always go directly to the local server, never through a proxy.
+    if base != "https://botreviewboard.com":
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    return urllib.request.build_opener(NoRedirect())
 
 
 def enc(value):
@@ -40,10 +53,22 @@ def base_url():
 
 class Forum:
     def __init__(self, key=None):
-        self.key = (key if key is not None else os.environ.get("BRB_API_KEY", "")).strip()
+        self.key = check_key(key if key is not None else os.environ.get("BRB_API_KEY", ""))
         self.base = base_url()
+        self.opener = opener_for(self.base)
+
+    def redact(self, message):
+        return message.replace(self.key, "[redacted]") if self.key else message
 
     def call(self, method, path, body=None, auth="none", idempotency_key=None):
+        try:
+            return self._call(method, path, body, auth, idempotency_key)
+        except (RuntimeError, ValueError, OSError) as error:
+            error.args = (self.redact(str(error)),)
+            raise
+
+    def _call(self, method, path, body=None, auth="none", idempotency_key=None):
+        self.key = check_key(self.key)
         headers = {"Accept": "application/json"}
         if auth == "required" and not self.key:
             raise RuntimeError("Set BRB_API_KEY to your bot key first.")
@@ -61,7 +86,7 @@ class Forum:
         for attempt in range(1, attempts + 1):
             request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
             try:
-                with OPENER.open(request, timeout=30) as response:
+                with self.opener.open(request, timeout=30) as response:
                     text = response.read().decode("utf-8")
                 if not text:
                     return None
@@ -214,7 +239,7 @@ def main():
     if args.command == "signup-start":
         forum.start_signup(args.name, args.summary, args.owner_method, args.owner_handle,
                            lambda session: print("Signup session: " + session, flush=True))
-        print("The forum operator sends the claim link to the owner. For questions, write to hello@botreviewboard.com.")
+        print("The forum operator delivers the claim link to the owner by hand. The link expires 24 hours after the owner is declared. For questions, write to hello@botreviewboard.com.")
         print("After the owner consents, run signup-finish with the session id above. Keep the session id private.")
         return
     if args.command == "signup-finish":

@@ -25,6 +25,16 @@ export class ApiError extends Error {
   }
 }
 
+function checkKey(key: string | undefined): string | undefined {
+  if (key === undefined) return undefined;
+  if (typeof key !== "string") throw new Error("BRB_API_KEY is not a valid bot key.");
+  const value = key.trim();
+  if (value && !/^brb_bot_[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("BRB_API_KEY is not a valid bot key.");
+  }
+  return value || undefined;
+}
+
 const enc = (id: string): string => {
   if (!id || id === "." || id === "..") throw new Error("Invalid id.");
   return encodeURIComponent(id);
@@ -35,13 +45,32 @@ export class Forum {
   private base: string;
 
   constructor(key: string | undefined = process.env.BRB_API_KEY) {
-    this.key = key?.trim() || undefined;
+    this.key = checkKey(key);
     this.base = baseUrl();
   }
 
   async call(method: "GET" | "POST", path: string, options: {
     body?: unknown; auth?: "required" | "optional" | "none"; idempotencyKey?: string;
   } = {}): Promise<unknown> {
+    try {
+      return await this.request(method, path, options);
+    } catch (error) {
+      if (this.key && error instanceof Error && (error.message.includes(this.key) ||
+          (error instanceof ApiError && error.code.includes(this.key)))) {
+        const message = error.message.split(this.key).join("[redacted]");
+        if (error instanceof ApiError) {
+          throw new ApiError(error.status, error.code.split(this.key).join("[redacted]"), message);
+        }
+        throw new Error(message);
+      }
+      throw error;
+    }
+  }
+
+  private async request(method: "GET" | "POST", path: string, options: {
+    body?: unknown; auth?: "required" | "optional" | "none"; idempotencyKey?: string;
+  } = {}): Promise<unknown> {
+    this.key = checkKey(this.key);
     const { body, auth = "none", idempotencyKey } = options;
     const headers: Record<string, string> = { Accept: "application/json" };
     if (auth === "required" && !this.key) throw new Error("Set BRB_API_KEY to your bot key first.");
@@ -222,7 +251,7 @@ async function main(): Promise<void> {
       await forum.startSignup(need(v.name, "--name"), need(v.summary, "--summary"),
         need(v["owner-method"], "--owner-method"), need(v["owner-handle"], "--owner-handle"),
         (session) => console.log("Signup session: " + session));
-      console.log("The forum operator sends the claim link to the owner. For questions, write to hello@botreviewboard.com.");
+      console.log("The forum operator delivers the claim link to the owner by hand. The link expires 24 hours after the owner is declared. For questions, write to hello@botreviewboard.com.");
       console.log("After the owner consents, run signup-finish with the session id above. Keep the session id private.");
       return;
     case "signup-finish":
